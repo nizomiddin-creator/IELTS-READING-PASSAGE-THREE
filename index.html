@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>IELTS Reading Practice — Offline (Two-column, synced scroll)</title>
+  <style>
+    :root{
+      --bg:#f1f5f9;
+      --card:#ffffff;
+      --accent:#2563eb;
+      --muted:#475569;
+      --success:#16a34a;
+      --danger:#ef4444;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:Inter, Arial, sans-serif;
+      background:var(--bg);
+      color:#0f172a;
+      height:100vh;
+      display:flex;
+      flex-direction:column;
+    }
+    header{
+      background:linear-gradient(90deg,var(--accent),#1e40af);
+      color:white;
+      padding:14px 18px;
+      text-align:center;
+      font-weight:700;
+      box-shadow:0 3px 12px rgba(2,6,23,0.12);
+    }
+    .layout{
+      display:flex;
+      gap:12px;
+      padding:14px;
+      flex:1;
+      min-height:0; /* allow children to scroll */
+    }
+    .col{
+      background:var(--card);
+      border-radius:12px;
+      padding:16px;
+      box-shadow:0 6px 20px rgba(2,6,23,0.06);
+      flex:1;
+      display:flex;
+      flex-direction:column;
+      min-height:0; /* important for scrollable content */
+    }
+    .col h2{margin:0 0 10px 0;font-size:16px}
+    /* scrollable content area inside each column */
+    .col .content{
+      overflow:auto;
+      padding-right:8px;
+      flex:1;
+      min-height:0;
+    }
+    pre#passage{
+      white-space:pre-wrap;
+      line-height:1.6;
+      margin:0;
+      font-size:14px;
+      color:var(--muted);
+    }
+    .q{
+      border-radius:10px;
+      padding:10px;
+      margin-bottom:12px;
+      background:#fbfdff;
+      transition:all .12s;
+    }
+    .q h3{margin:0 0 8px 0;font-size:14px}
+    .opts label{
+      display:block;
+      padding:8px 10px;
+      border-radius:8px;
+      cursor:pointer;
+      margin-bottom:6px;
+      user-select:none;
+    }
+    .opts input{ margin-right:8px; transform:translateY(2px) }
+    .opts label:hover{ background:#eef2ff }
+    .answer-key{ font-size:13px; color:var(--muted); margin-top:8px; display:none; }
+    .correct{ background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.14) !important; }
+    .wrong{ background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.12) !important; }
+    footer{
+      padding:12px;
+      background:#fff;
+      display:flex;
+      gap:10px;
+      align-items:center;
+      justify-content:space-between;
+      border-top:1px solid rgba(15,23,42,0.04);
+    }
+    .controls { display:flex; gap:8px; align-items:center; }
+    .btn{
+      padding:10px 14px;
+      border-radius:10px;
+      border:0;
+      cursor:pointer;
+      font-weight:700;
+    }
+    .btn-primary{ background:var(--accent); color:white; box-shadow:0 6px 16px rgba(37,99,235,0.14) }
+    .btn-ghost{ background:#eef2ff; color:#1e3a8a }
+    .btn-neutral{ background:#f8fafc; color:var(--muted); border:1px solid rgba(15,23,42,0.04) }
+    #resultBox{ font-weight:700; color:var(--muted) }
+    /* responsive */
+    @media (max-width:900px){
+      .layout{ flex-direction:column; padding:10px }
+      .col{ padding:12px }
+      footer{ flex-direction:column; gap:8px; align-items:stretch }
+    }
+  </style>
+</head>
+<body>
+  <header>IELTS Reading Practice — Offline (Left: Passage / Right: Questions)</header>
+
+  <div class="layout">
+    <div class="col" id="leftCol">
+      <h2>Reading Passage 3: The future of work</h2>
+      <div class="content" id="leftContent">
+        <pre id="passage">Loading passage...</pre>
+      </div>
+    </div>
+
+    <div class="col" id="rightCol">
+      <h2>Questions 27–40</h2>
+      <div class="content" id="rightContent">
+        <div id="questions">Loading questions...</div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div class="controls">
+      <button class="btn btn-primary" id="seeAnswers">See Answers</button>
+      <button class="btn btn-ghost" id="reset">Reset</button>
+      <button class="btn btn-neutral" id="scrollUp">↑ Scroll Up</button>
+      <button class="btn btn-neutral" id="scrollDown">↓ Scroll Down</button>
+    </div>
+    <div id="resultBox">Not checked yet</div>
+  </footer>
+
+<script>
+/* ===== DATA (passage + questions + correct answers) ===== */
+/* ====== Button usage counter system ====== */
+if (!localStorage.getItem('seeAnswersCount')) {
+  localStorage.setItem('seeAnswersCount', 0);
+}
+if (!localStorage.getItem('resetCount')) {
+  localStorage.setItem('resetCount', 0);
+}
+
+let seeAnswersCount = parseInt(localStorage.getItem('seeAnswersCount'));
+let resetCount = parseInt(localStorage.getItem('resetCount'));
+
+// Counter holatini ko‘rsatish uchun bitta soddalashgan element qo‘shamiz:
+const counterInfo = document.createElement('div');
+counterInfo.style.fontSize = '13px';
+counterInfo.style.color = '#475569';
+counterInfo.style.marginLeft = '12px';
+counterInfo.innerHTML = `🧠 <b>See:</b> ${seeAnswersCount} | <b>Reset:</b> ${resetCount}`;
+document.querySelector('footer').appendChild(counterInfo);
+
+// Counterlarni yangilovchi funksiya
+function updateCounterDisplay() {
+  counterInfo.innerHTML = `🧠 <b>See:</b> ${seeAnswersCount} | <b>Reset:</b> ${resetCount}`;
+}
+
+// Tugmalarni qayta bog‘lash (asl funksiya chaqiriladi + counter ishlaydi)
+const origSeeAnswers = showAnswers;
+const origResetAll = resetAll;
+
+document.getElementById('seeAnswers').addEventListener('click', () => {
+  seeAnswersCount++;
+  localStorage.setItem('seeAnswersCount', seeAnswersCount);
+  updateCounterDisplay();
+
+  if (seeAnswersCount > 3) {
+    alert("⚠️ You have checked answers too many times. Examiner may review this attempt!");
+  }
+
+  origSeeAnswers(); // asl funktsiyani bajar
+});
+
+document.getElementById('reset').addEventListener('click', () => {
+  resetCount++;
+  localStorage.setItem('resetCount', resetCount);
+  updateCounterDisplay();
+  origResetAll(); // asl funktsiyani bajar
+});
+
+
+const DATA = {
+  passage: `According to a leading business consultancy, 3-14% of the global workforce will need to switch to a different occupation within the next 10-15 years, and all workers will need to adapt as their occupations evolve alongside increasingly capable machines. Automation – or ‘embodied artificial intelligence’ (AI) – is one aspect of the disruptive effects of technology on the labour market. ‘Disembodied AI’, like the algorithms running in our smartphones, is another.
+
+Dr Stella Pachidi from Cambridge Judge Business School believes that some of the most fundamental changes are happening as a result of the ‘algorithmication’ of jobs that are dependent on data rather than on production – the so-called knowledge economy. Algorithms are capable of learning from data to undertake tasks that previously needed human judgement, such as reading legal contracts, analysing medical scans and gathering market intelligence.
+
+‘In many cases, they can outperform humans,’ says Pachidi. ‘Organisations are attracted to using algorithms because they want to make choices based on what they consider is “perfect information”, as well as to reduce costs and enhance productivity.’
+‘But these enhancements are not without consequences,’ says Pachidi. ‘If routine cognitive tasks are taken over by AI, how do professions develop their future experts?’ she asks. ‘One way of learning about a job is “legitimate peripheral participation” – a novice stands next to experts and learns by observation. If this isn’t happening, then you need to find new ways to learn.’
+Another issue is the extent to which the technology influences or even controls the workforce. For over two years, Pachidi monitored a telecommunications company. ‘The way telecoms salespeople work is through personal and frequent contact with clients, using the benefit of experience to assess a situation and reach a decision. However, the company had started using an algorithm that defined when account managers should contact certain customers about which kinds of campaigns and what to offer them.’
+
+The algorithm – usually built by external designers – often becomes the keeper of knowledge, she explains. In cases like this, Pachidi believes, a short-sighted view begins to creep into working practices whereby workers learn through the ‘algorithm’s eyes’ and become dependent on its instructions. Alternative explorations – where experimentation and human instinct lead to progress and new ideas – are effectively discouraged.
+
+Pachidi and colleagues even observed people developing strategies to make the algorithm work to their own advantage. ‘We are seeing cases where workers feed the algorithm with false data to reach their targets,’ she reports.
+
+It’s scenarios like these that many researchers are working to avoid. Their objective is to make AI technologies more trustworthy and transparent, so that organisations and individuals understand how AI decisions are made. In the meantime, says Pachidi, ‘We need to make sure we fully understand the dilemmas that this new world raises regarding expertise, occupational boundaries and control.’
+
+Economist Professor Hamish Low believes that the future of work will involve major transitions across the whole life course for everyone: ‘The traditional trajectory of full-time education followed by full-time work followed by a pensioned retirement is a thing of the past,’ says Low. Instead, he envisages a multistage employment life: one where retraining happens across the life course, and where multiple jobs and no job happen by choice at different stages.
+
+On the subject of job losses, Low believes the predictions are founded on a fallacy: ‘It assumes that the number of jobs is fixed. If in 30 years, half of 100 jobs are being carried out by robots, that doesn’t mean we are left with just 50 jobs for humans. The number of jobs will increase: we would expect there to be 150 jobs.’
+
+Dr Ewan McGaughey, at Cambridge’s Centre for Business Research and King’s College London, agrees that ‘apocalyptic’ views about the future of work are misguided. ‘It’s the laws that restrict the supply of capital to the job market, not the advent of new technologies that causes unemployment.’
+
+His recently published research answers the question of whether automation, AI and robotics will mean a ‘jobless future’ by looking at the causes of unemployment. ‘History is clear that change can mean redundancies. But social policies can tackle this through retraining and redeployment.’
+
+He adds: ‘If there is going to be change to jobs as a result of AI and robotics then I’d like to see governments seizing the opportunity to improve policy to enforce good job security. We can “reprogramme” the law to prepare for a fairer future of work and leisure.’ McGaughey’s findings are a call to arms to leaders of organisations, governments and banks to pre-empt the coming changes with bold new policies that guarantee full employment, fair incomes and a thriving economic democracy.`,
+  questions: [
+    { q:"27. The first paragraph tells us about", options:[
+      "A. the kinds of jobs that will be most affected by the growth of AI.",
+      "B. the extent to which AI will alter the nature of the work that people do.",
+      "C. the proportion of the world’s labour force who will have jobs in AI in the future.",
+      "D. the difference between ways that embodied and disembodied AI will impact on workers."
+    ], answer:1 },
+    { q:"28. According to the second paragraph, what is Stella Pachidi’s view of the ‘knowledge economy’?", options:[
+      "A. It is having an influence on the number of jobs available.",
+      "B. It is changing people’s attitudes towards their occupations.",
+      "C. It is the main reason why the production sector is declining.",
+      "D. It is a key factor driving current developments in the workplace."
+    ], answer:3 },
+    { q:"29. What did Pachidi observe at the telecommunications company?", options:[
+      "A. staff disagreeing with the recommendations of AI.",
+      "B. staff feeling resentful about the intrusion of AI in their work.",
+      "C. staff making sure that AI produces the results that they want.",
+      "D. staff allowing AI to carry out tasks they ought to do themselves."
+    ], answer:2 },
+    { q:"30. In his recently published research, Ewan McGaughey", options:[
+      "A. challenges the idea that redundancy is a negative thing.",
+      "B. shows the profound effect of mass unemployment on society.",
+      "C. highlights some differences between past and future job losses.",
+      "D. illustrates how changes in the job market can be successfully handled."
+    ], answer:3 },
+    { q:"31. Jobs rely not on production but on _____ .", options:[
+      "A. pressure","B. satisfaction","C. intuition","D. promotion","E. reliance","F. confidence","G. information"
+    ], answer:6 },
+    { q:"32. Growing _____ on the recommendations made by AI.", options:[
+      "A. pressure","B. satisfaction","C. intuition","D. promotion","E. reliance","F. confidence","G. information"
+    ], answer:4 },
+    { q:"33. Staff are deterred from using their own _____ .", options:[
+      "A. pressure","B. satisfaction","C. intuition","D. promotion","E. reliance","F. confidence","G. information"
+    ], answer:2 },
+    { q:"34. Researchers are trying to increase users’ _____ with regard to technology.", options:[
+      "A. pressure","B. satisfaction","C. intuition","D. promotion","E. reliance","F. confidence","G. information"
+    ], answer:5 },
+    { q:"35. Greater levels of automation will not result in lower employment.", options:[
+      "A. Stella Pachidi","B. Hamish Low","C. Ewan McGaughey"
+    ], answer:1 },
+    { q:"36. There are several reasons why AI is appealing to businesses.", options:[
+      "A. Stella Pachidi","B. Hamish Low","C. Ewan McGaughey"
+    ], answer:0 },
+    { q:"37. AI’s potential to transform people’s lives has parallels with major cultural shifts in previous eras.", options:[
+      "A. Stella Pachidi","B. Hamish Low","C. Ewan McGaughey"
+    ], answer:2 },
+    { q:"38. It is important to be aware of the range of problems that AI causes.", options:[
+      "A. Stella Pachidi","B. Hamish Low","C. Ewan McGaughey"
+    ], answer:0 },
+    { q:"39. People are going to follow a less conventional career path than in the past.", options:[
+      "A. Stella Pachidi","B. Hamish Low","C. Ewan McGaughey"
+    ], answer:1 },
+    { q:"40. Authorities should ensure adequately paid work for everyone.", options:[
+      "A. Stella Pachidi","B. Hamish Low","C. Ewan McGaughey"
+    ], answer:2 }
+  ]
+};
+
+/* ===== render passage & questions ===== */
+const leftPassage = document.getElementById('passage');
+leftPassage.textContent = DATA.passage;
+
+const questionsContainer = document.getElementById('questions');
+
+DATA.questions.forEach((item, idx) => {
+  const wrap = document.createElement('div');
+  wrap.className = 'q';
+  wrap.id = `qwrap-${idx}`;
+
+  const h = document.createElement('h3');
+  h.textContent = item.q;
+  wrap.appendChild(h);
+
+  const opts = document.createElement('div');
+  opts.className = 'opts';
+  item.options.forEach((opt, j) => {
+    const lbl = document.createElement('label');
+    lbl.htmlFor = `q${idx}_opt${j}`;
+    lbl.innerHTML = `<input id="q${idx}_opt${j}" name="q${idx}" type="radio" value="${j}"> ${opt}`;
+    opts.appendChild(lbl);
+  });
+  wrap.appendChild(opts);
+
+  const key = document.createElement('div');
+  key.className = 'answer-key';
+  key.id = `key-${idx}`;
+  wrap.appendChild(key);
+
+  questionsContainer.appendChild(wrap);
+});
+
+/* ===== scoring logic ===== */
+function showAnswers(){
+  let total = DATA.questions.length;
+  let correct = 0;
+  let unanswered = 0;
+  DATA.questions.forEach((q, i) => {
+    const selected = document.querySelector(`input[name='q${i}']:checked`);
+    const wrap = document.getElementById(`qwrap-${i}`);
+    wrap.classList.remove('correct','wrong');
+    const key = document.getElementById(`key-${i}`);
+    key.style.display = 'block';
+    if(!selected){
+      unanswered++;
+      wrap.classList.add('wrong');
+      key.textContent = `No answer selected | Correct: ${q.options[q.answer]}`;
+    } else {
+      const val = parseInt(selected.value,10);
+      if(val === q.answer){
+        correct++;
+        wrap.classList.add('correct');
+      } else {
+        wrap.classList.add('wrong');
+      }
+      key.textContent = `Your answer: ${q.options[val]} | Correct: ${q.options[q.answer]}`;
+    }
+  });
+  const wrong = total - correct - unanswered;
+  document.getElementById('resultBox').textContent = `Correct: ${correct} | Wrong: ${wrong} | Unanswered: ${unanswered} (Total ${total})`;
+}
+
+/* ===== reset logic ===== */
+function resetAll(){
+  document.querySelectorAll("input[type=radio]").forEach(r => r.checked = false);
+  document.querySelectorAll(".q").forEach(d => { d.classList.remove('correct','wrong'); });
+  document.querySelectorAll(".answer-key").forEach(k => { k.style.display = 'none'; k.textContent = ''; });
+  document.getElementById('resultBox').textContent = 'Not checked yet';
+}
+
+/* ===== synced scroll controls ===== */
+const leftContent = document.getElementById('leftContent');
+const rightContent = document.getElementById('rightContent');
+
+function scrollBoth(delta){
+  // delta positive -> scroll down, negative -> scroll up
+  const step = 180; // pixels per click
+  leftContent.scrollBy({ top: delta * step, behavior: 'smooth' });
+  rightContent.scrollBy({ top: delta * step, behavior: 'smooth' });
+}
+
+/* ===== wire buttons ===== */
+document.getElementById('seeAnswers').addEventListener('click', showAnswers);
+document.getElementById('reset').addEventListener('click', resetAll);
+document.getElementById('scrollUp').addEventListener('click', () => scrollBoth(-1));
+document.getElementById('scrollDown').addEventListener('click', () => scrollBoth(1));
+
+/* allow keyboard arrows to scroll both (optional) */
+window.addEventListener('keydown', (e) => {
+  if(e.key === 'ArrowUp') { scrollBoth(-1); }
+  if(e.key === 'ArrowDown') { scrollBoth(1); }
+});
+</script>
+</body>
+</html>
